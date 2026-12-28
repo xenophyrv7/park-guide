@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a0e12" />
+  <title>KNPS 현장단속 음성 단말기</title>
+  <style>
+    :root {
+      --bg: #07090c;
+      --panel: #10141a;
+      --panel-hover: #1d2734;
+      --border: #26303d;
+      --text: #c9d1d9;
+      --muted: #8b949e;
+      --accent: #3b82f6;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --ok: #10b981;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+      font-size: 13px; user-select: none;
+    }
+    .header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px 12px; background: #0b0f14; border-bottom: 1px solid var(--border);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .title-area { display: flex; flex-direction: column; gap: 2px; }
+    .sys-title { font-size: 12px; font-weight: 700; color: #e6edf3; }
+    .sys-sub { font-size: 10px; color: var(--muted); font-family: monospace; }
+    .status-badges { display: flex; gap: 6px; align-items: center; }
+    .badge {
+      font-size: 10px; padding: 3px 6px; border-radius: 3px;
+      border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+      font-family: monospace;
+    }
+    .badge.ok { color: var(--ok); border-color: rgba(16,185,129,0.5); }
+    .badge.stt { color: #fff; background: #1d4ed8; border-color: #3b82f6; }
+
+    .control-bar {
+      display: grid; grid-template-columns: 1.5fr 1fr; gap: 6px;
+      padding: 10px 12px; background: #090c10; border-bottom: 1px solid var(--border);
+    }
+    .ctrl-btn {
+      padding: 13px 8px; border-radius: 4px; border: 1px solid var(--border);
+      background: var(--panel); color: var(--text); font-size: 12px; font-weight: 600;
+      cursor: pointer; text-align: center; transition: background 0.1s, transform 0.08s;
+    }
+    .ctrl-btn:active, .ctrl-btn.pressed {
+      background: #2563eb !important; color: #fff !important; transform: scale(0.96);
+    }
+    .ctrl-btn.listen.active { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
+
+    .section-label {
+      padding: 10px 12px 4px; font-size: 10px; font-weight: 700;
+      color: var(--muted); letter-spacing: 0.8px; text-transform: uppercase;
+      display: flex; justify-content: space-between;
+    }
+    .grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+      padding: 4px 12px 10px;
+    }
+    .item-btn {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 4px;
+      padding: 13px 10px; text-align: left; color: var(--text); cursor: pointer;
+      display: flex; flex-direction: column; gap: 4px;
+      transition: background 0.1s, border-color 0.1s, transform 0.08s;
+    }
+    .item-btn:active, .item-btn.pressed {
+      background: #1e3a8a !important;
+      border-color: #60a5fa !important;
+      transform: scale(0.96);
+    }
+    .item-btn.top { border-left: 3px solid var(--warn); }
+    .item-btn.high { border-left: 3px solid var(--danger); }
+    .item-title { font-size: 12px; font-weight: 600; color: #e6edf3; }
+    .item-meta { font-size: 10px; color: var(--muted); font-family: monospace; }
+
+    .monitor-box {
+      margin: 8px 12px 16px; padding: 10px; background: #050709;
+      border: 1px solid var(--border); border-radius: 4px;
+    }
+    .monitor-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 6px; font-size: 10px; color: var(--muted); font-family: monospace;
+    }
+    .toggle-btn {
+      background: transparent; border: 1px solid var(--border); color: var(--muted);
+      font-size: 10px; padding: 2px 6px; border-radius: 3px; cursor: pointer;
+    }
+    .monitor-body {
+      font-size: 11px; color: #58a6ff; font-family: monospace; line-height: 1.45;
+      min-height: 36px; word-break: keep-all;
+    }
+    .locked { color: #6e7681; letter-spacing: 0.5px; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div class="title-area">
+      <div class="sys-title">KNPS 음성 안내 단말기</div>
+      <div class="sys-sub" id="debugLine">READY // 터치 시 클릭음 발생</div>
+    </div>
+    <div class="status-badges">
+      <span id="netBadge" class="badge ok">OFFLINE READY</span>
+      <span id="sttBadge" class="badge">STT OFF</span>
+    </div>
+  </div>
+
+  <div class="control-bar">
+    <button id="listenBtn" type="button" class="ctrl-btn listen">복창 음성감지 시작</button>
+    <button id="testBtn" type="button" class="ctrl-btn">음성점검 (띡+TTS)</button>
+  </div>
+
+  <div class="section-label">
+    <span>[01] 최다 빈도 TOP 4 (즉시 조회)</span>
+    <span>1·2·3차 기준</span>
+  </div>
+  <div class="grid" id="group1"></div>
+
+  <div class="section-label">
+    <span>[02] 주요 질서 위반 / 계절성 (4종)</span>
+  </div>
+  <div class="grid" id="group2"></div>
+
+  <div class="section-label">
+    <span>[03] 중대 위법(형사) / 돌발 대응 (4종)</span>
+  </div>
+  <div class="grid" id="group3"></div>
+
+  <div class="monitor-box">
+    <div class="monitor-head">
+      <span>STATUS // <span id="lastCode">IDLE</span></span>
+      <button id="lockBtn" type="button" class="toggle-btn">문구 표시/잠금</button>
+    </div>
+    <div id="monitorText" class="monitor-body">상단 [음성점검] 버튼을 눌러 클릭음과 음성을 확인하세요.</div>
+  </div>
+
+<script>
+const ITEMS = {
+  g1: [
+    { id: "A01", title: "비법정탐방로 출입", meta: "제28조 | 20/30/50만", cls: "top",
+      tts: "출입금지. 자연공원법 제28조 위반. 1차 20만, 2차 30만, 3차 50만 원." },
+    { id: "A02", title: "지정장소 외 흡연", meta: "제27조 | 60/100/200만", cls: "top",
+      tts: "흡연. 자연공원법 제27조 위반. 1차 60만, 2차 100만, 3차 200만 원." },
+    { id: "A03", title: "지정장소 외 야영", meta: "제27조 | 20/30/50만", cls: "top",
+      tts: "야영. 자연공원법 제27조 위반. 1차 20만, 2차 30만, 3차 50만 원." },
+    { id: "A04", title: "지정장소 외 취사", meta: "제27조 | 10/10/10만", cls: "top",
+      tts: "취사. 자연공원법 제27조 위반. 1차, 2차, 3차 각 10만 원." }
+  ],
+  g2: [
+    { id: "B01", title: "탐방로·대피소 음주", meta: "제27조 | 10/10/10만", cls: "",
+      tts: "음주. 자연공원법 제27조 위반. 1차, 2차, 3차 각 10만 원." },
+    { id: "B02", title: "오물·폐기물 투기", meta: "제27조 | 10/10/10만", cls: "",
+      tts: "폐기물 투기. 자연공원법 제27조 위반. 1차, 2차, 3차 각 10만 원." },
+    { id: "B03", title: "반려동물 동반 입장", meta: "제27조 | 10/10/10만", cls: "",
+      tts: "반려동물 동반. 자연공원법 제27조 위반. 1차, 2차, 3차 각 10만 원." },
+    { id: "B04", title: "무단 상행위·영업", meta: "제27조 | 20/40/80만", cls: "",
+      tts: "무단 상행위. 자연공원법 제27조 위반. 1차 20만, 2차 40만, 3차 80만 원." }
+  ],
+  g3: [
+    { id: "C01", title: "임산물·식물 무단채취", meta: "제82조 | 형사입건 대상", cls: "high",
+      tts: "임산물 채취. 형사입건 대상. 최대 3년 이하 징역 또는 3천만 원 이하 벌금." },
+    { id: "C02", title: "계곡 목욕·세탁·오수", meta: "제27조 | 10/10/10만", cls: "",
+      tts: "계곡 오수 배출. 자연공원법 제27조 위반. 1차, 2차, 3차 각 10만 원." },
+    { id: "C03", title: "신원확인·신분증 거부", meta: "특사경 절차 안내", cls: "high",
+      tts: "신원 확인 거부 시 112 경찰관 입회하에 신원 조회가 진행됨을 고지하세요." },
+    { id: "C04", title: "폭언·공무방해·도주", meta: "112 공조 요청", cls: "high",
+      tts: "신체 접촉 금지. 즉시 112 및 상황실에 지원을 요청하세요." }
+  ]
+};
+
+const VOICE_TRIGGERS = [
+  { keys: ["신분증이 없", "지갑을 안", "신분증 안"], reply: "성함, 주민등록번호, 주소를 직접 말씀해 달라고 요구하세요." },
+  { keys: ["인적사항을 알려", "거부하시는", "협조를 거부"], reply: "신원 확인 불응 시 112 경찰관 입회하에 신원 조회가 진행됨을 고지하세요." },
+  { keys: ["과태료가 얼마", "법 몇 조", "몇 조냐"], reply: null, repeatLast: true },
+  { keys: ["한 번만 봐", "몰랐다고", "처음이라"], reply: "계도 기간이 종료된 법정 단속 구역이므로 예외 적용이 불가함을 안내하세요." },
+  { keys: ["욕설을 하시", "그렇게 가시면", "밀지 마"], reply: "신체 접촉 금지. 즉시 112 및 상황실에 지원을 요청하세요." },
+  { keys: ["출입금지", "비법정"], itemId: "A01" },
+  { keys: ["흡연", "담배"], itemId: "A02" },
+  { keys: ["야영", "텐트"], itemId: "A03" },
+  { keys: ["취사", "버너"], itemId: "A04" },
+  { keys: ["음주", "술"], itemId: "B01" },
+  { keys: ["채취", "나물", "버섯"], itemId: "C01" }
+];
+
+let isLocked = false; // 테스트 시 바로 보이도록 기본 해제 (원할 때 잠금 가능)
+let lastText = "IDLE";
+let lastCode = "IDLE";
+let clickCount = 0;
+let audioCtx = null;
+let recognition = null;
+let isListening = false;
+let isSpeaking = false;
+
+// 확실한 클릭 효과음('띡' 비프음) 생성기 - TTS와 별개로 무조건 울림
+function playClickBeep() {
+  try {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    if (!audioCtx) audioCtx = new AudioContext();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1100, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.08);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 0.08);
+  } catch (e) {}
+}
+
+function flashButton(btn) {
+  if (!btn) return;
+  btn.classList.add("pressed");
+  setTimeout(() => btn.classList.remove("pressed"), 140);
+}
+
+function updateDebug(msg) {
+  const el = document.getElementById("debugLine");
+  if (el) el.textContent = msg;
+}
+
+function renderGrid(list, containerId) {
+  const el = document.getElementById(containerId);
+  el.innerHTML = "";
+  list.forEach(item => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `item-btn ${item.cls}`;
+    btn.innerHTML = `<div class="item-title">${item.title}</div><div class="item-meta">${item.meta}</div>`;
+    btn.addEventListener("click", () => {
+      flashButton(btn);
+      triggerItem(item.id);
+    });
+    el.appendChild(btn);
+  });
+}
+
+renderGrid(ITEMS.g1, "group1");
+renderGrid(ITEMS.g2, "group2");
+renderGrid(ITEMS.g3, "group3");
+
+function findItemById(id) {
+  return [...ITEMS.g1, ...ITEMS.g2, ...ITEMS.g3].find(x => x.id === id);
+}
+
+function speak(text, codeLabel) {
+  clickCount++;
+  playClickBeep();
+  if (navigator.vibrate) {
+    try { navigator.vibrate(35); } catch (e) {}
+  }
+
+  lastText = text;
+  lastCode = codeLabel || "AUDIO";
+  updateDebug(`CLICK #${clickCount} // ${lastCode} 실행됨`);
+  updateMonitor();
+
+  if (!("speechSynthesis" in window)) {
+    updateDebug(`CLICK #${clickCount} // TTS 미지원 브라우저`);
+    return;
+  }
+
+  try {
+    window.speechSynthesis.cancel();
+    isSpeaking = true;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "ko-KR";
+    u.rate = 1.1;
+    u.volume = 1.0;
+
+    const voices = window.speechSynthesis.getVoices();
+    const koVoice = voices.find(v => v.lang && v.lang.includes("ko"));
+    if (koVoice) u.voice = koVoice;
+
+    u.onend = () => {
+      isSpeaking = false;
+      updateDebug(`DONE // ${lastCode} 음성 출력 완료`);
+    };
+    u.onerror = (e) => {
+      isSpeaking = false;
+      updateDebug(`TTS ERR // ${e.error || "권한/엔진 확인"}`);
+    };
+    window.speechSynthesis.speak(u);
+  } catch (e) {
+    isSpeaking = false;
+    updateDebug("TTS EXCEPTION 발생");
+  }
+}
+
+function triggerItem(id) {
+  const item = findItemById(id);
+  if (!item) return;
+  speak(item.tts, item.id);
+}
+
+function updateMonitor() {
+  document.getElementById("lastCode").textContent = lastCode;
+  const body = document.getElementById("monitorText");
+  if (isLocked) {
+    body.className = "monitor-body locked";
+    body.textContent = "[DISPLAY LOCKED - AUDIO ONLY]";
+  } else {
+    body.className = "monitor-body";
+    body.textContent = lastText;
+  }
+}
+
+document.getElementById("testBtn").addEventListener("click", (e) => {
+  flashButton(e.currentTarget);
+  speak("음성 점검 정상. 이어폰 음량을 확인하세요.", "CHK");
+});
+
+document.getElementById("lockBtn").addEventListener("click", () => {
+  playClickBeep();
+  isLocked = !isLocked;
+  updateMonitor();
+});
+
+document.getElementById("listenBtn").addEventListener("click", (e) => {
+  flashButton(e.currentTarget);
+  playClickBeep();
+  const btn = e.currentTarget;
+  const badge = document.getElementById("sttBadge");
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRecognition) {
+    updateDebug("이 브라우저는 음성 인식을 지원하지 않습니다.");
+    return;
+  }
+
+  if (isListening) {
+    isListening = false;
+    if (recognition) recognition.stop();
+    btn.classList.remove("active");
+    btn.textContent = "복창 음성감지 시작";
+    badge.className = "badge";
+    badge.textContent = "STT OFF";
+    updateDebug("STT OFF");
+    return;
+  }
+
+  recognition = new SpeechRecognition();
+  recognition.lang = "ko-KR";
+  recognition.continuous = true;
+  recognition.interimResults = false;
+
+  recognition.onresult = (event) => {
+    if (isSpeaking) return;
+    const transcript = event.results[event.results.length - 1][0].transcript;
+    updateDebug(`감지됨: ${transcript}`);
+    for (const rule of VOICE_TRIGGERS) {
+      if (rule.keys.some(k => transcript.includes(k))) {
+        if (rule.itemId) {
+          triggerItem(rule.itemId);
+        } else if (rule.repeatLast && lastText !== "IDLE") {
+          speak(lastText, "RPT");
+        } else if (rule.reply) {
+          speak(rule.reply, "TRG");
+        }
+        break;
+      }
+    }
+  };
+
+  recognition.onend = () => {
+    if (isListening) {
+      try { recognition.start(); } catch (err) {}
+    }
+  };
+
+  try {
+    recognition.start();
+    isListening = true;
+    btn.classList.add("active");
+    btn.textContent = "● 복창 감지중 (끄기)";
+    badge.className = "badge stt";
+    badge.textContent = "STT ON";
+    speak("복창 감지 활성화.", "STT-ON");
+  } catch (err) {
+    updateDebug("마이크 권한을 허용해 주세요.");
+  }
+});
+
+// 네트워크 표시
+function updateNetworkBadge() {
+  const nb = document.getElementById("netBadge");
+  if (navigator.onLine) {
+    nb.className = "badge ok";
+    nb.textContent = "OFFLINE READY";
+  } else {
+    nb.className = "badge";
+    nb.textContent = "OFFLINE MODE";
+  }
+}
+window.addEventListener("online", updateNetworkBadge);
+window.addEventListener("offline", updateNetworkBadge);
+updateNetworkBadge();
+</script>
+</body>
+</html>
